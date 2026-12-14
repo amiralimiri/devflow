@@ -54,7 +54,7 @@ def execute_run(
         raise RunnerError(f"could not resolve commit '{commit}': {exc}") from exc
 
     run_id = run_id or generate_run_id(workflow.id, full_commit)
-    output_dir = _resolve_output_dir(root, workflow.output_dir)
+    output_dir = resolve_output_dir(root, workflow.output_dir)
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
@@ -155,7 +155,7 @@ def execute_run(
     )
 
 
-def _resolve_output_dir(repository_root: Path, configured: str) -> Path:
+def resolve_output_dir(repository_root: Path, configured: str) -> Path:
     output_dir = Path(configured)
     if output_dir.is_absolute():
         return output_dir
