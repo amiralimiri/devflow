@@ -1,0 +1,2 @@
+#!/bin/sh
+uv run --quiet devflow hook post-commit || exit 0
