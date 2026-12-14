@@ -1,2 +1,3 @@
-def main() -> None:
-    print("Hello from devflow!")
+from devflow.cli import main
+
+__all__ = ["main"]

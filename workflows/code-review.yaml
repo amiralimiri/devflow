@@ -1,0 +1,12 @@
+name: code-review
+event: post-commit
+branches:
+  ignore:
+    - main
+    - master
+    - "agent/*"
+base_branch: auto
+prompt: >-
+  /code-review: review commit {commit} on branch {branch} against the Base branch
+  {base_branch} using the diff range {base_branch}...{commit} (three-dot merge-base
+  semantics) so only changes introduced on this branch are reviewed.
