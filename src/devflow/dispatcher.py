@@ -25,13 +25,13 @@ def dispatch_event(
 
     start = Path.cwd() if cwd is None else Path(cwd)
     try:
-        root = git.repository_root(start)
+        root = git.repository_root(start, env=environ)
     except (git.GitError, OSError) as exc:
         print(f"devflow: error: {exc}", file=sys.stderr)
         return
 
     try:
-        branch = git.current_branch(start)
+        branch = git.current_branch(start, env=environ)
     except (git.GitError, OSError) as exc:
         print(f"devflow: error: {exc}", file=sys.stderr)
         return
@@ -39,7 +39,7 @@ def dispatch_event(
         return
 
     try:
-        commit = git.resolve_commit(start, "HEAD")
+        commit = git.resolve_commit(start, "HEAD", env=environ)
     except (git.GitError, OSError) as exc:
         print(f"devflow: error: {exc}", file=sys.stderr)
         return

@@ -219,6 +219,9 @@ record = {
     "agent_run": os.environ.get("AGENT_RUN"),
     "argv": sys.argv,
     "cwd": os.getcwd(),
+    "git_env": {
+        key: value for key, value in os.environ.items() if key.startswith("GIT_")
+    },
     "head": head,
 }
 with open(os.environ["FAKE_OPENCODE_RECORD"], "w", encoding="utf-8") as handle:

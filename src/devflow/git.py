@@ -1,27 +1,40 @@
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
+
+from devflow.environment import without_git_repository_env
 
 
 class GitError(RuntimeError):
     """Raised when a Git command fails."""
 
 
-def run_git(root: Path, *args: str) -> str:
+def run_git(
+    root: Path,
+    *args: str,
+    env: Mapping[str, str] | None = None,
+) -> str:
     """Run a Git command without a shell and return its standard output."""
 
-    result = _git_process(root, *args)
+    result = _git_process(root, *args, env=env)
     if result.returncode != 0:
         detail = result.stderr.strip() or result.stdout.strip() or f"exit code {result.returncode}"
         raise GitError(f"git {' '.join(args)} failed: {detail}")
     return result.stdout
 
 
-def _git_process(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def _git_process(
+    root: Path,
+    *args: str,
+    env: Mapping[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    child_env = without_git_repository_env() if env is None else dict(env)
     return subprocess.run(
         ["git", *args],
         cwd=root,
+        env=child_env,
         capture_output=True,
         check=False,
         encoding="utf-8",
@@ -30,32 +43,43 @@ def _git_process(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def repository_root(start: Path) -> Path:
+def repository_root(start: Path, *, env: Mapping[str, str] | None = None) -> Path:
     """Return the main repository root for ``start``, resolving linked worktrees."""
 
     start = Path(start)
-    toplevel = run_git(start, "rev-parse", "--show-toplevel").strip()
+    toplevel = run_git(start, "rev-parse", "--show-toplevel", env=env).strip()
     if not toplevel:
         raise GitError(f"{start} is not inside a Git repository")
 
     common_dir = Path(
-        run_git(start, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+        run_git(
+            start,
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-common-dir",
+            env=env,
+        ).strip()
     )
     if common_dir.name == ".git":
         return common_dir.parent.resolve()
     return Path(toplevel).resolve()
 
 
-def current_branch(root: Path) -> str | None:
+def current_branch(root: Path, *, env: Mapping[str, str] | None = None) -> str | None:
     """Return the checked-out branch name, or ``None`` on a detached HEAD."""
 
-    return _symbolic_ref(root, "HEAD")
+    return _symbolic_ref(root, "HEAD", env=env)
 
 
-def resolve_commit(root: Path, revision: str) -> str:
+def resolve_commit(
+    root: Path,
+    revision: str,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> str:
     """Resolve a revision to its full commit SHA."""
 
-    commit = run_git(root, "rev-parse", "--verify", f"{revision}^{{commit}}").strip()
+    commit = run_git(root, "rev-parse", "--verify", f"{revision}^{{commit}}", env=env).strip()
     if not commit:
         raise GitError(f"could not resolve commit '{revision}'")
     return commit
@@ -88,8 +112,13 @@ def resolve_base_branch(root: Path, configured: str) -> str:
     )
 
 
-def _symbolic_ref(root: Path, ref: str) -> str | None:
-    result = _git_process(root, "symbolic-ref", "--quiet", "--short", ref)
+def _symbolic_ref(
+    root: Path,
+    ref: str,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> str | None:
+    result = _git_process(root, "symbolic-ref", "--quiet", "--short", ref, env=env)
     if result.returncode != 0:
         return None
     return result.stdout.strip() or None
