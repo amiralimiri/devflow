@@ -6,6 +6,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from devflow.environment import without_git_repository_env
+
 
 class DetachError(RuntimeError):
     """Raised when a detached worker process cannot be spawned."""
@@ -27,9 +29,9 @@ def platform_spawn_options(platform: str | None = None) -> dict[str, Any]:
 
 
 def detached_environment(base: Mapping[str, str] | None = None) -> dict[str, str]:
-    """Copy ``base`` and mark it as an agent-originated environment."""
+    """Copy ``base`` without Git repository context and mark it agent-originated."""
 
-    environment = dict(os.environ if base is None else base)
+    environment = without_git_repository_env(base)
     environment["AGENT_RUN"] = "1"
     return environment
 

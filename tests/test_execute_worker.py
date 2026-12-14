@@ -82,6 +82,37 @@ def test_execute_worker_runs_synchronously_and_writes_named_run_artifacts(
     assert not worktree.parent.exists()
 
 
+def test_execute_worker_strips_git_repository_env_from_worktree_and_opencode(
+    feature_repo: Path, fake_opencode: FakeOpencode
+) -> None:
+    fake_opencode.configure(stdout="# Worker Review\n\nAll good.\n")
+    write_workflow(feature_repo, "code-review", SIMPLE_WORKFLOW)
+    head = run_git(feature_repo, "rev-parse", "HEAD").stdout.strip()
+    run_id = f"code-review-20260102T030405Z-{head[:7]}-f7a8"
+    env = fake_opencode.env()
+    env["GIT_DIR"] = ".git"
+    env["GIT_INDEX_FILE"] = ".git/index"
+
+    result = run_devflow(
+        feature_repo,
+        *worker_args("code-review", commit=head, run_id=run_id),
+        env=env,
+    )
+
+    assert result.returncode == 0, result.stderr
+    report = feature_repo / ".devflow" / "runs" / f"{run_id}.md"
+    text = report.read_text(encoding="utf-8")
+    assert "- **Status:** success" in text
+    record = fake_opencode.record()
+    git_env = record["git_env"]
+    assert isinstance(git_env, dict)
+    assert "GIT_DIR" not in git_env
+    assert "GIT_INDEX_FILE" not in git_env
+    worktree = Path(str(record["cwd"]))
+    assert not worktree.exists()
+    assert not worktree.parent.exists()
+
+
 def test_execute_worker_failure_exits_1_with_failed_report(
     feature_repo: Path, fake_opencode: FakeOpencode
 ) -> None:

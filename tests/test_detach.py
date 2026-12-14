@@ -98,6 +98,28 @@ def test_launch_detached_contract(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert log_path.exists()
 
 
+def test_detached_environment_strips_git_repository_env_vars() -> None:
+    git_env = {
+        "GIT_DIR": ".git",
+        "GIT_INDEX_FILE": ".git/index",
+        "GIT_WORK_TREE": ".",
+        "GIT_COMMON_DIR": ".git",
+        "GIT_OBJECT_DIRECTORY": ".git/objects",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES": ".git/objects",
+        "GIT_PREFIX": "src/",
+        "GIT_SUPER_PREFIX": "outer/",
+    }
+    base_env = {**git_env, "CUSTOM_MARKER": "kept"}
+
+    environment = detach.detached_environment(base_env)
+
+    for name in git_env:
+        assert name not in environment
+    assert environment["CUSTOM_MARKER"] == "kept"
+    assert environment["AGENT_RUN"] == "1"
+    assert base_env == {**git_env, "CUSTOM_MARKER": "kept"}
+
+
 @pytest.mark.parametrize("platform", ["nt", "win32", "windows"])
 def test_windows_detached_flags_avoid_detached_process(platform: str) -> None:
     options = detach.platform_spawn_options(platform)

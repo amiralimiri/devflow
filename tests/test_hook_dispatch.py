@@ -347,6 +347,35 @@ def test_hook_launch_contract_uses_main_root_and_process_log(
     assert not (nested / "artifacts").exists()
 
 
+def test_hook_strips_git_repository_env_from_detached_worker(
+    feature_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_workflow(feature_repo, "code-review", SIMPLE_WORKFLOW)
+    head = run_git(feature_repo, "rev-parse", "HEAD").stdout.strip()
+    calls = install_dispatch_spy(monkeypatch)
+    monkeypatch.chdir(feature_repo)
+    monkeypatch.delenv("AGENT_RUN", raising=False)
+    monkeypatch.setenv("GIT_DIR", ".git")
+    monkeypatch.setenv("GIT_INDEX_FILE", ".git/index")
+    monkeypatch.setenv("DEVFLOW_TEST_MARKER", "kept")
+
+    exit_code = cli_main(["hook", "post-commit"])
+
+    captured = capsys.readouterr()
+    assert exit_code == 0, captured.err
+    assert len(calls) == 1
+    call = calls[0]
+    assert call.command[call.command.index("--commit") + 1] == head
+    assert call.command[call.command.index("--branch") + 1] == "feature/one"
+    worker_env = call.kwargs["env"]
+    assert "GIT_DIR" not in worker_env
+    assert "GIT_INDEX_FILE" not in worker_env
+    assert worker_env["AGENT_RUN"] == "1"
+    assert worker_env["DEVFLOW_TEST_MARKER"] == "kept"
+
+
 def test_hook_spawn_failure_logged_while_other_workflows_dispatch(
     feature_repo: Path,
     monkeypatch: pytest.MonkeyPatch,

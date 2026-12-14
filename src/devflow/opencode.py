@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import contextlib
-import os
 import shutil
 import subprocess
 from dataclasses import dataclass
+
+from devflow.environment import without_git_repository_env
 
 TIMEOUT_KILL_GRACE_SECONDS = 5.0
 
@@ -54,7 +55,7 @@ def run_opencode(
         )
 
     command = build_command(executable, prompt, model)
-    child_env = dict(os.environ if env is None else env)
+    child_env = without_git_repository_env(env)
     child_env["AGENT_RUN"] = "1"
     try:
         process = subprocess.Popen(

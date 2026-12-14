@@ -88,6 +88,30 @@ def test_run_uses_a_clean_detached_worktree_outside_the_repository(
     assert worktrees.count("worktree ") == 1
 
 
+def test_run_strips_git_repository_env_from_worktree_and_opencode(
+    feature_repo: Path, fake_opencode: FakeOpencode
+) -> None:
+    fake_opencode.configure(stdout="# Review\n\nLooks good.\n")
+    write_workflow(feature_repo, "code-review", SIMPLE_WORKFLOW)
+    env = fake_opencode.env()
+    env["GIT_DIR"] = ".git"
+    env["GIT_INDEX_FILE"] = ".git/index"
+
+    result = run_devflow(feature_repo, "run", "code-review", env=env)
+
+    assert result.returncode == 0, result.stderr
+    report = next((feature_repo / ".devflow" / "runs").glob("*.md"))
+    assert "- **Status:** success" in report.read_text(encoding="utf-8")
+    record = fake_opencode.record()
+    git_env = record["git_env"]
+    assert isinstance(git_env, dict)
+    assert "GIT_DIR" not in git_env
+    assert "GIT_INDEX_FILE" not in git_env
+    worktree = Path(str(record["cwd"]))
+    assert not worktree.exists()
+    assert not worktree.parent.exists()
+
+
 def test_run_passes_rendered_prompt_and_agent_run_to_opencode(
     feature_repo: Path, fake_opencode: FakeOpencode
 ) -> None:
