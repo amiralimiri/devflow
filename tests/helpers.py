@@ -157,6 +157,8 @@ class FakeOpencode:
         stderr: str = "",
         exit_code: int = 0,
         sleep: float = 0.0,
+        delete_in_cwd: list[str] | None = None,
+        mkdir_from_run_id: list[str] | None = None,
     ) -> None:
         self.config_path.write_text(
             json.dumps(
@@ -165,6 +167,8 @@ class FakeOpencode:
                     "sleep": sleep,
                     "stderr": stderr,
                     "stdout": stdout,
+                    "delete_in_cwd": delete_in_cwd or [],
+                    "mkdir_from_run_id": mkdir_from_run_id or [],
                 }
             ),
             encoding="utf-8",
@@ -182,9 +186,20 @@ class FakeOpencode:
         return json.loads(self.record_path.read_text(encoding="utf-8"))
 
 
+def isolated_env(fake_opencode: FakeOpencode, tmp_path: Path) -> tuple[dict[str, str], Path]:
+    temp_root = tmp_path / "isolated-temp"
+    temp_root.mkdir()
+    env = fake_opencode.env()
+    for key in ("TEMP", "TMP", "TMPDIR"):
+        env[key] = str(temp_root)
+    return env, temp_root
+
+
 FAKE_OPENCODE_SCRIPT = r"""
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import time
@@ -209,9 +224,34 @@ record = {
 with open(os.environ["FAKE_OPENCODE_RECORD"], "w", encoding="utf-8") as handle:
     json.dump(record, handle)
 
+for relative in config.get("delete_in_cwd", []):
+    target = Path(relative)
+    if target.is_dir():
+        shutil.rmtree(target)
+    else:
+        target.unlink(missing_ok=True)
+
+templates = config.get("mkdir_from_run_id", [])
+if templates:
+    joined = " ".join(sys.argv)
+    match = re.search(
+        r"[A-Za-z0-9][A-Za-z0-9_-]*-\d{8}T\d{6}Z-[0-9a-f]{7}-[0-9a-f]{4}",
+        joined,
+    )
+    if match is not None:
+        run_id = match.group(0)
+        for template in templates:
+            Path(template.replace("{run_id}", run_id)).mkdir(parents=True, exist_ok=True)
+
 if config.get("sleep"):
+    # On Windows the test shim spawns a child process; release the worktree cwd so
+    # cleanup can still run when the direct shim process is killed on timeout.
+    os.chdir(os.path.abspath(os.sep))
     time.sleep(config["sleep"])
-sys.stdout.write(config.get("stdout", ""))
-sys.stderr.write(config.get("stderr", ""))
+try:
+    sys.stdout.write(config.get("stdout", ""))
+    sys.stderr.write(config.get("stderr", ""))
+except OSError:
+    pass
 sys.exit(config.get("exit_code", 0))
 """

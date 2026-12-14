@@ -121,23 +121,32 @@ def execute_run(
     finished_at = datetime.now(UTC)
     duration_seconds = (finished_at - started_at).total_seconds()
     log_lines.append(f"[devflow] run finished with status {status}")
-    _write_log(log_path, log_lines, diagnostics)
-    _write_report(
-        report_path,
-        workflow=workflow,
-        event=event,
-        branch=branch,
-        commit=full_commit,
-        base_branch=base_branch,
-        run_id=run_id,
-        status=status,
-        started_at=started_at,
-        finished_at=finished_at,
-        duration_seconds=duration_seconds,
-        stdout=stdout,
-        stderr=stderr,
-        error=error,
-    )
+    artifact_errors: list[str] = []
+    try:
+        _write_log(log_path, log_lines)
+    except RunnerError as exc:
+        artifact_errors.append(str(exc))
+    try:
+        _write_report(
+            report_path,
+            workflow=workflow,
+            event=event,
+            branch=branch,
+            commit=full_commit,
+            base_branch=base_branch,
+            run_id=run_id,
+            status=status,
+            started_at=started_at,
+            finished_at=finished_at,
+            duration_seconds=duration_seconds,
+            stdout=stdout,
+            stderr=stderr,
+            error=error,
+        )
+    except RunnerError as exc:
+        artifact_errors.append(str(exc))
+    if artifact_errors:
+        raise RunnerError("; ".join(artifact_errors))
     return RunResult(
         run_id=run_id,
         status=status,
@@ -157,11 +166,11 @@ def _format_timestamp(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _write_log(log_path: Path, log_lines: list[str], diagnostics: list[str]) -> None:
+def _write_log(log_path: Path, log_lines: list[str]) -> None:
     try:
         log_path.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
     except OSError as exc:
-        diagnostics.append(f"could not write process log '{log_path}': {exc}")
+        raise RunnerError(f"could not write process log '{log_path}': {exc}") from exc
 
 
 def _write_report(

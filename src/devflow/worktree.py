@@ -21,12 +21,16 @@ def temporary_worktree(
 ) -> Iterator[Path]:
     """Create a detached temporary worktree at ``commit`` and always clean it up."""
 
-    parent = Path(tempfile.mkdtemp(prefix="devflow-"))
+    try:
+        parent = Path(tempfile.mkdtemp(prefix="devflow-"))
+    except OSError as exc:
+        raise WorktreeError(f"could not create temporary worktree: {exc}") from exc
+
     path = parent / "repo"
     try:
         try:
             run_git(repository_root, "worktree", "add", "--detach", str(path), commit)
-        except GitError as exc:
+        except (GitError, OSError) as exc:
             raise WorktreeError(f"could not create temporary worktree: {exc}") from exc
         yield path
     finally:
@@ -38,20 +42,26 @@ def temporary_worktree(
 def _cleanup(repository_root: Path, path: Path, parent: Path) -> list[str]:
     errors: list[str] = []
     try:
-        run_git(repository_root, "worktree", "remove", "--force", str(path))
-    except GitError as exc:
-        errors.append(f"git worktree remove failed: {exc}")
-        if path.exists():
-            shutil.rmtree(path, ignore_errors=True)
         try:
-            run_git(repository_root, "worktree", "prune")
-        except GitError as prune_exc:
-            errors.append(f"git worktree prune failed: {prune_exc}")
+            run_git(repository_root, "worktree", "remove", "--force", str(path))
+        except (GitError, OSError) as exc:
+            errors.append(f"git worktree remove failed: {exc}")
+            try:
+                if path.exists():
+                    shutil.rmtree(path, ignore_errors=True)
+            except OSError as remove_exc:
+                errors.append(f"could not remove temporary worktree directory: {remove_exc}")
+            try:
+                run_git(repository_root, "worktree", "prune")
+            except (GitError, OSError) as prune_exc:
+                errors.append(f"git worktree prune failed: {prune_exc}")
 
-    if parent.exists():
-        shutil.rmtree(parent, ignore_errors=True)
-    if path.exists():
-        errors.append(f"temporary worktree still exists after cleanup: {path}")
-    if parent.exists():
-        errors.append(f"temporary worktree parent still exists after cleanup: {parent}")
+        if parent.exists():
+            shutil.rmtree(parent, ignore_errors=True)
+        if path.exists():
+            errors.append(f"temporary worktree still exists after cleanup: {path}")
+        if parent.exists():
+            errors.append(f"temporary worktree parent still exists after cleanup: {parent}")
+    except OSError as exc:
+        errors.append(f"temporary worktree cleanup failed: {exc}")
     return errors
