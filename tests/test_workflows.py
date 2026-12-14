@@ -60,6 +60,12 @@ def test_applies_documented_defaults(tmp_path: Path) -> None:
     assert workflow.output_dir == ".devflow/runs"
 
 
+def test_accepts_explicit_null_model(tmp_path: Path) -> None:
+    workflow = load_one(tmp_path, "event: post-commit\nprompt: /review\nmodel: null\n")
+
+    assert workflow.model is None
+
+
 def test_discovers_yaml_and_yml_sorted_by_id(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -164,6 +170,70 @@ def test_rejects_malformed_yaml(tmp_path: Path) -> None:
         ),
         (
             "event: post-commit\nprompt: /review\ntimeout_seconds: null\n",
+            ["timeout_seconds", "positive integer"],
+        ),
+        (
+            "- event: post-commit\n  prompt: /review\n",
+            ["mapping"],
+        ),
+        (
+            "just-a-string\n",
+            ["mapping"],
+        ),
+        (
+            "event: ''\nprompt: /review\n",
+            ["Event", "not supported"],
+        ),
+        (
+            "event: 123\nprompt: /review\n",
+            ["event", "string"],
+        ),
+        (
+            "event: post-commit\nprompt: 123\n",
+            ["prompt", "string"],
+        ),
+        (
+            "name: 123\nevent: post-commit\nprompt: /review\n",
+            ["name", "string"],
+        ),
+        (
+            "event: post-commit\nprompt: /review\nbase_branch: 123\n",
+            ["base_branch", "string"],
+        ),
+        (
+            "event: post-commit\nprompt: /review\noutput_dir: 123\n",
+            ["output_dir", "string"],
+        ),
+        (
+            "event: post-commit\nprompt: /review\nmodel: 123\n",
+            ["model", "string"],
+        ),
+        (
+            "event: post-commit\nprompt: /review\nbranches: []\n",
+            ["branches", "mapping"],
+        ),
+        (
+            "event: post-commit\nprompt: /review\nbranches:\n  ignore: agent/*\n",
+            ["branches.ignore", "list"],
+        ),
+        (
+            "event: post-commit\nprompt: /review\nbranches:\n  ignore:\n    - 123\n",
+            ["branches.ignore", "non-empty strings"],
+        ),
+        (
+            "event: post-commit\nprompt: /review\nbranches:\n  ignore:\n    - '   '\n",
+            ["branches.ignore", "non-empty strings"],
+        ),
+        (
+            "event: post-commit\nprompt: /review\ntimeout_seconds: -1\n",
+            ["timeout_seconds", "positive integer"],
+        ),
+        (
+            "event: post-commit\nprompt: /review\ntimeout_seconds: 1.5\n",
+            ["timeout_seconds", "positive integer"],
+        ),
+        (
+            "event: post-commit\nprompt: /review\ntimeout_seconds: '90'\n",
             ["timeout_seconds", "positive integer"],
         ),
     ],

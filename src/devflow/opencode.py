@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import subprocess
@@ -79,20 +80,18 @@ def run_opencode(
 
     try:
         stdout, stderr = process.communicate(timeout=timeout_seconds)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        try:
-            stdout, stderr = process.communicate(timeout=TIMEOUT_KILL_GRACE_SECONDS)
-        except subprocess.TimeoutExpired:
-            stdout, stderr = "", ""
-            for stream in (process.stdout, process.stderr):
-                if stream is not None:
-                    stream.close()
+    except subprocess.TimeoutExpired as exc:
+        with contextlib.suppress(OSError):
+            process.kill()
+        # Do not call communicate()/close() here: a surviving child process can
+        # keep the pipes open and block cleanup past the kill grace period.
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=TIMEOUT_KILL_GRACE_SECONDS)
         return OpencodeResult(
             status="timeout",
             returncode=process.returncode,
-            stdout=stdout or "",
-            stderr=stderr or "",
+            stdout=_partial_output(exc.stdout),
+            stderr=_partial_output(exc.stderr),
             error=f"opencode timed out after {timeout_seconds} seconds",
             command=tuple(command),
         )
@@ -114,3 +113,11 @@ def run_opencode(
         error=f"opencode exited with code {process.returncode}",
         command=tuple(command),
     )
+
+
+def _partial_output(value: str | bytes | None) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value
