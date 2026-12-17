@@ -10,18 +10,18 @@ Event-driven automation for agentic software development workflows, powered by [
 
 ```text
 Event Sources                 Core Engine (Python / uv)             Declarative Workflows
-┌──────────────────┐         ┌──────────────────────────┐          ┌──────────────────────┐
+┌──────────────────┐          ┌──────────────────────────┐          ┌──────────────────────┐
 │ Local Git Hooks  │────────▶│        Dispatcher        │─────────▶│ workflows/           │
-│ (commit, merge)  │         └────────────┬─────────────┘          │  ├─ review.yaml      │
-└──────────────────┘                      │                        │  ├─ implement.yaml   │
-                                          ▼                        │  ├─ diagnose.yaml    │
-┌──────────────────┐         ┌──────────────────────────┐          │  └─ retro.yaml       │
-│ GitHub Issues    │────────▶│  Isolated Runner         │          └──────────────────────┘
-│ (gh poller / CI) │         │  • git worktree          │
-└──────────────────┘         │  • headless opencode     │
-                             │  • loop guardrails       │
-                             │  • run logs & artifacts  │
-                             └──────────────────────────┘
+│ (commit, merge)  │          └────────────┬─────────────┘          │  ├─ review.yaml      │
+└──────────────────┘                       │                        │  ├─ implement.yaml   │
+                                           ▼                        │  ├─ diagnose.yaml    │
+┌──────────────────┐          ┌──────────────────────────┐          │  └─ retro.yaml       │
+│ GitHub Issues    │────────▶│  Isolated Runner         │           └──────────────────────┘
+│ (gh poller / CI) │          │  • git worktree          │
+└──────────────────┘          │  • headless opencode     │
+                              │  • loop guardrails       │
+                              │  • run logs & artifacts  │
+                              └──────────────────────────┘
 ```
 
 ### Core Design Principles
